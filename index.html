@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10151b">
+<title>Photo Frame</title>
+<style>
+:root { color-scheme: dark; --panel:rgba(12,18,25,.42); --white:#fff; }
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b0f;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:white}
+#stage{position:fixed;inset:0;background:#080b0f;display:flex;align-items:center;justify-content:center}
+#backdrop{position:absolute;inset:-24px;background-position:center;background-size:cover;background-repeat:no-repeat;filter:blur(24px) brightness(.42);transform:scale(1.06);opacity:0;transition:opacity 1.2s ease}
+#photo{position:absolute;width:100%;height:100%;object-fit:contain;object-position:center;opacity:0;transition:opacity 1.2s ease;will-change:opacity}
+#photo.show{opacity:1}
+#photo.ken{animation:ken 18s ease-in-out infinite alternate}
+@keyframes ken{from{transform:scale(1)}to{transform:scale(1.015)}}
+#shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.22),transparent 35%,transparent 70%,rgba(0,0,0,.16));pointer-events:none}
+#info{position:absolute;top:max(22px,env(safe-area-inset-top));left:max(22px,env(safe-area-inset-left));text-align:left;padding:14px 17px;border-radius:16px;background:var(--panel);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);text-shadow:0 1px 8px #0008;min-width:170px}
+#time{font-size:clamp(36px,6vw,62px);font-weight:300;letter-spacing:-2px;line-height:1}
+#date{font-size:14px;opacity:.9;margin-top:7px;letter-spacing:.3px}
+#weather{font-size:15px;margin-top:12px;display:flex;justify-content:flex-start;align-items:center;gap:9px}
+#wicon{font-size:24px}
+#temps{font-size:13px;opacity:.88;margin-top:3px}
+#timers{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;max-width:65%}
+.timer-pill{background:var(--panel);backdrop-filter:blur(12px);border-radius:12px;padding:10px 14px;text-shadow:0 1px 5px #0008;font-size:17px}
+.timer-pill.done{outline:2px solid #ffcf70}
+#hint{position:absolute;bottom:18px;right:22px;font-size:12px;opacity:0;transition:opacity .3s;text-shadow:0 1px 5px black}
+#stage.controls #hint{opacity:.75}
+#empty{position:absolute;text-align:center;padding:28px;max-width:500px}
+#empty h1{font-weight:300;font-size:34px;margin:0 0 10px}
+#empty p{opacity:.75;line-height:1.5}
+button,select,input{font:inherit}
+button{border:0;border-radius:10px;padding:11px 15px;background:#e9eef5;color:#17202a;font-weight:600;cursor:pointer}
+button.secondary{background:#303b47;color:#fff}
+button.danger{background:#633b3b;color:#fff}
+#panel{position:fixed;z-index:5;inset:0 0 0 auto;width:min(390px,94vw);background:rgba(18,24,31,.97);backdrop-filter:blur(20px);padding:22px;overflow:auto;transform:translateX(105%);transition:transform .28s ease;box-shadow:-15px 0 50px #0008}
+#panel.open{transform:translateX(0)}
+#panel h2{font-weight:500;margin:4px 0 20px}
+.section{border-top:1px solid #ffffff20;padding:16px 0}
+.section h3{font-size:13px;text-transform:uppercase;letter-spacing:1px;opacity:.65;margin:0 0 12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0}
+.row label{font-size:14px;opacity:.9}
+.row input[type=number],.row select{width:125px;background:#303b47;color:white;border:1px solid #ffffff25;border-radius:8px;padding:9px}
+.row input[type=checkbox]{width:19px;height:19px;accent-color:#b7d4f4}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+#photoInput{display:none}
+#photoCount{font-size:12px;opacity:.65;margin-top:8px}
+#timerForm{display:grid;grid-template-columns:1fr 75px 75px;gap:7px}
+#timerForm input{min-width:0;background:#303b47;color:white;border:1px solid #ffffff25;border-radius:8px;padding:9px;width:100%}
+#timerList{margin-top:10px;display:grid;gap:7px}
+.timer-item{display:flex;justify-content:space-between;align-items:center;background:#26313c;padding:8px 10px;border-radius:8px;font-size:13px}
+#toast{position:absolute;top:18px;left:50%;transform:translateX(-50%);background:#17212ddd;padding:9px 14px;border-radius:9px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+@media (orientation:portrait){#timers{bottom:190px;max-width:80%}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="backdrop" aria-hidden="true"></div>
+  <img id="photo" alt="">
+  <div id="shade"></div>
+  <div id="empty"><h1>Your photo frame</h1><p>Add photos to begin. Your photos stay on this device; they are not uploaded anywhere.</p><button id="chooseFirst">Choose photos</button></div>
+  <div id="info" hidden>
+    <div id="time">--:--</div><div id="date"></div>
+    <div id="weather"><span id="wicon">☀</span><span id="weatherText">Weather not set</span></div>
+    <div id="temps"></div>
+  </div>
+  <div id="timers"></div><div id="hint">Tap anywhere for controls</div><div id="toast"></div>
+</div>
+<aside id="panel">
+  <div class="row"><h2>Photo Frame</h2><button class="secondary" id="closePanel">Done</button></div>
+  <div class="section">
+    <h3>Photos</h3>
+    <div class="actions"><button id="choosePhotos">Choose photos</button><button class="secondary" id="clearPhotos">Clear</button></div>
+    <div id="photoCount">No photos selected</div>
+  </div>
+  <div class="section">
+    <h3>Slideshow</h3>
+    <div class="row"><label for="interval">Seconds per photo</label><input id="interval" type="number" min="3" max="3600" value="12"></div>
+    <div class="row"><label for="transition">Transition</label><select id="transition"><option value="fade">Crossfade</option><option value="ken">Ken Burns</option></select></div>
+    <div class="row"><label for="order">Photo order</label><select id="order"><option value="sequential">In order</option><option value="random">Random</option></select></div>
+    <div class="row"><label for="clock24">24-hour clock</label><input id="clock24" type="checkbox"></div>
+  </div>
+  <div class="section">
+    <h3>Weather</h3>
+    <div class="row"><label>Use current location</label><button class="secondary" id="getWeather">Update</button></div>
+    <div style="font-size:12px;opacity:.65;line-height:1.45">Allow location access when Safari asks. Weather is provided by Open-Meteo. An internet connection is needed for updates.</div>
+  </div>
+  <div class="section">
+    <h3>Countdown timers</h3>
+    <form id="timerForm">
+      <input id="timerName" placeholder="Timer name" maxlength="20" aria-label="Timer name">
+      <input id="timerMin" type="number" min="0" max="999" placeholder="Min" aria-label="Minutes">
+      <input id="timerSec" type="number" min="0" max="59" placeholder="Sec" aria-label="Seconds">
+      <button style="grid-column:1/-1" type="submit">Start timer</button>
+    </form>
+    <div id="timerList"></div>
+  </div>
+  <div class="section"><div class="actions"><button id="playPause">Pause slideshow</button><button class="secondary" id="nextPhoto">Next photo</button></div></div>
+</aside>
+<input id="photoInput" type="file" accept="image/*" multiple>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);
+ const stage=$('stage'), panel=$('panel'), photo=$('photo'), backdrop=$('backdrop'), input=$('photoInput');
+ let files=[], urls=[], index=-1, intervalId=null, paused=false, timers=[], weatherTimer=null, lastTap=0;
+ const settings={interval:12,transition:'fade',order:'sequential',clock24:false};
+ function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
+ function openPanel(){panel.classList.add('open');stage.classList.add('controls')}
+ function closePanel(){panel.classList.remove('open');stage.classList.remove('controls')}
+ function updateClock(){const d=new Date();$('time').textContent=d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:!settings.clock24});$('date').textContent=d.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'});}
+ setInterval(updateClock,1000);updateClock();
+ function selectFiles(list){files=Array.from(list).filter(f=>f.type.startsWith('image/'));urls.forEach(URL.revokeObjectURL);urls=files.map(URL.createObjectURL);index=-1;$('photoCount').textContent=files.length?`${files.length} photos selected`:'No photos selected';$('empty').hidden=files.length>0;$('info').hidden=files.length===0;if(files.length){nextPhoto();startSlideshow();closePanel();}}
+ function nextPhoto(){if(!files.length)return;let next;if(settings.order==='random'&&files.length>1){do{next=Math.floor(Math.random()*files.length)}while(next===index)}else next=(index+1)%files.length;index=next;photo.classList.remove('show','ken');photo.onload=()=>{backdrop.style.backgroundImage=`url('${urls[index]}')`;backdrop.style.opacity='1';photo.classList.add('show');if(settings.transition==='ken')photo.classList.add('ken')};photo.src=urls[index];}
+ function startSlideshow(){clearInterval(intervalId);if(!paused&&files.length)intervalId=setInterval(nextPhoto,Math.max(3,Number(settings.interval)||12)*1000);}
+ function refreshSlideshow(){settings.interval=$('interval').value;settings.transition=$('transition').value;settings.order=$('order').value;settings.clock24=$('clock24').checked;startSlideshow();if(photo.src&&settings.transition==='ken')photo.classList.add('ken');else photo.classList.remove('ken');}
+ $('chooseFirst').onclick=()=>input.click();$('choosePhotos').onclick=()=>input.click();input.onchange=e=>selectFiles(e.target.files);
+ $('clearPhotos').onclick=()=>{files=[];urls.forEach(URL.revokeObjectURL);urls=[];photo.removeAttribute('src');backdrop.style.backgroundImage='none';backdrop.style.opacity='0';photo.classList.remove('show');$('empty').hidden=false;$('info').hidden=true;$('photoCount').textContent='No photos selected';startSlideshow();};
+ $('closePanel').onclick=closePanel;
+ $('interval').onchange=refreshSlideshow;$('transition').onchange=refreshSlideshow;$('order').onchange=refreshSlideshow;$('clock24').onchange=refreshSlideshow;
+ $('playPause').onclick=()=>{paused=!paused;$('playPause').textContent=paused?'Resume slideshow':'Pause slideshow';startSlideshow();};
+ $('nextPhoto').onclick=nextPhoto;
+ stage.addEventListener('click',e=>{if(e.target.closest('button'))return;if(panel.classList.contains('open'))return;openPanel();});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')closePanel();if(e.key==='ArrowRight')nextPhoto();});
+ async function getWeather(){
+   if(!navigator.geolocation){toast('Location is not available in this browser');return}
+   $('weatherText').textContent='Getting weather…';
+   navigator.geolocation.getCurrentPosition(async pos=>{
+     try{
+       const {latitude,longitude}=pos.coords;
+       const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto`);
+       if(!r.ok)throw Error('Weather request failed');const data=await r.json();
+       const code=data.current.weather_code;const [label,icon]=weatherCode(code);
+       $('wicon').textContent=icon;$('weatherText').textContent=`${Math.round(data.current.temperature_2m)}° · ${label}`;
+       $('temps').textContent=`H ${Math.round(data.daily.temperature_2m_max[0])}°  ·  L ${Math.round(data.daily.temperature_2m_min[0])}°`;
+     }catch(e){$('weatherText').textContent='Weather unavailable';toast('Could not retrieve weather')}
+   },err=>{$('weatherText').textContent='Location permission needed';toast('Allow location access to show local weather')},{enableHighAccuracy:false,timeout:12000,maximumAge:900000});
+ }
+ function weatherCode(c){if(c===0)return['Clear','☀'];if(c<=2)return['Partly cloudy','⛅'];if(c===3)return['Cloudy','☁'];if(c<=48)return['Fog','🌫'];if(c<=67)return['Rain','🌧'];if(c<=77)return['Snow','❄'];if(c<=82)return['Showers','🌦'];if(c<=86)return['Snow showers','🌨'];return['Storm','⛈'];}
+ $('getWeather').onclick=getWeather;
+ // Refresh weather every 30 minutes after the first successful/manual request.
+ setInterval(()=>{if(document.visibilityState==='visible')getWeather()},1800000);
+ function renderTimers(){
+   const now=Date.now();$('timers').innerHTML='';$('timerList').innerHTML='';
+   timers=timers.filter(t=>!t.dismissed);
+   timers.forEach(t=>{
+     const left=Math.max(0,Math.ceil((t.end-now)/1000)),done=left===0;
+     const fmt=`${String(Math.floor(left/60)).padStart(2,'0')}:${String(left%60).padStart(2,'0')}`;
+     const pill=document.createElement('div');pill.className='timer-pill'+(done?' done':'');pill.textContent=done?`${t.name} · Finished`: `${t.name} · ${fmt}`;$('timers').append(pill);
+     const item=document.createElement('div');item.className='timer-item';const span=document.createElement('span');span.textContent=done?`${t.name}: Finished`:`${t.name}: ${fmt}`;const btn=document.createElement('button');btn.className='danger';btn.textContent='Dismiss';btn.onclick=()=>{t.dismissed=true;renderTimers()};item.append(span,btn);$('timerList').append(item);
+     if(done&&!t.alerted){t.alerted=true;try{const a=new AudioContext();const osc=a.createOscillator(),gain=a.createGain();osc.connect(gain);gain.connect(a.destination);osc.frequency.value=880;gain.gain.value=.12;osc.start();osc.stop(a.currentTime+.35);osc.onended=()=>a.close()}catch(e){}}
+   });
+ }
+ $('timerForm').onsubmit=e=>{e.preventDefault();const m=Math.max(0,Number($('timerMin').value)||0),s=Math.max(0,Math.min(59,Number($('timerSec').value)||0));const total=m*60+s;if(!total){toast('Enter a timer duration');return}const name=$('timerName').value.trim()||'Timer';timers.push({name,end:Date.now()+total*1000,alerted:false,dismissed:false});$('timerName').value='';$('timerMin').value='';$('timerSec').value='';renderTimers();};
+ setInterval(renderTimers,250);getWeather();
+ // Keep screen awake while the slideshow is visible, where supported.
+ let wakeLock=null;async function requestWake(){try{if('wakeLock'in navigator)wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){requestWake();if(files.length)startSlideshow()}else{clearInterval(intervalId)}});
+ requestWake();
+})();
+</script>
+</body>
+</html>
