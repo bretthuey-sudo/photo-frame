@@ -116,12 +116,12 @@ button.danger{background:#633b3b;color:#fff}
 (() => {
  const $=id=>document.getElementById(id);
  const stage=$('stage'), panel=$('panel'), photo=$('photo'), backdrop=$('backdrop'), input=$('photoInput');
- let files=[], urls=[], index=-1, intervalId=null, paused=false, timers=[], weatherTimer=null, lastTap=0;
+ let files=[], urls=[], index=-1, intervalId=null, paused=false, timers=[], weatherTimer=null, forecastHideTimer=null, lastTap=0;
  const settings={interval:12,transition:'fade',order:'sequential',clock24:false};
  function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
  function openPanel(){panel.classList.add('open');stage.classList.add('controls')}
  function closePanel(){panel.classList.remove('open');stage.classList.remove('controls')}
- function updateClock(){const d=new Date();$('time').textContent=d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:!settings.clock24});$('date').textContent=d.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'});}
+ function updateClock(){const d=new Date();$('time').textContent=d.toLocaleTimeString([], {hour:settings.clock24?'2-digit':'numeric',minute:'2-digit',hour12:!settings.clock24});$('date').textContent=d.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'});}
  setInterval(updateClock,1000);updateClock();
  function selectFiles(list){files=Array.from(list).filter(f=>f.type.startsWith('image/'));urls.forEach(URL.revokeObjectURL);urls=files.map(URL.createObjectURL);index=-1;$('photoCount').textContent=files.length?`${files.length} photos selected`:'No photos selected';$('empty').hidden=files.length>0;$('info').hidden=files.length===0;if(files.length){nextPhoto();startSlideshow();closePanel();}}
  function nextPhoto(){if(!files.length)return;let next;if(settings.order==='random'&&files.length>1){do{next=Math.floor(Math.random()*files.length)}while(next===index)}else next=(index+1)%files.length;index=next;photo.classList.remove('show','ken');photo.onload=()=>{backdrop.style.backgroundImage=`url('${urls[index]}')`;backdrop.style.opacity='1';photo.classList.add('show');if(settings.transition==='ken')photo.classList.add('ken')};photo.src=urls[index];}
@@ -146,10 +146,32 @@ button.danger{background:#633b3b;color:#fff}
        const code=data.current.weather_code;const [label,icon]=weatherCode(code);
        $('wicon').textContent=icon;$('weatherText').textContent=`${Math.round(data.current.temperature_2m)}° · ${label}`;
        $('temps').textContent=`H ${Math.round(data.daily.temperature_2m_max[0])}°  ·  L ${Math.round(data.daily.temperature_2m_min[0])}°`;
+       renderForecast(data.daily);
      }catch(e){$('weatherText').textContent='Weather unavailable';toast('Could not retrieve weather')}
    },err=>{$('weatherText').textContent='Location permission needed';toast('Allow location access to show local weather')},{enableHighAccuracy:false,timeout:12000,maximumAge:900000});
  }
  function weatherCode(c){if(c===0)return['Clear','☀'];if(c<=2)return['Partly cloudy','⛅'];if(c===3)return['Cloudy','☁'];if(c<=48)return['Fog','🌫'];if(c<=67)return['Rain','🌧'];if(c<=77)return['Snow','❄'];if(c<=82)return['Showers','🌦'];if(c<=86)return['Snow showers','🌨'];return['Storm','⛈'];}
+ function renderForecast(daily){
+   const box=$('forecast');box.innerHTML='';
+   const count=Math.min(5,daily.time.length);
+   for(let i=0;i<count;i++){
+     const day=new Date(daily.time[i]+'T12:00:00').toLocaleDateString([], {weekday:'short'});
+     const [label,icon]=weatherCode(daily.weather_code[i]);
+     const item=document.createElement('div');item.className='forecast-day';
+     const name=document.createElement('div');name.className='forecast-name';name.textContent=i===0?'Today':day;
+     const symbol=document.createElement('div');symbol.className='forecast-icon';symbol.textContent=icon;symbol.title=label;
+     const temps=document.createElement('div');temps.className='forecast-temps';
+     const high=document.createElement('span');high.textContent=Math.round(daily.temperature_2m_max[i])+'°';
+     const low=document.createElement('span');low.className='forecast-low';low.textContent=Math.round(daily.temperature_2m_min[i])+'°';
+     temps.append(high,low);item.append(name,symbol,temps);box.append(item);
+   }
+   if(count){showForecast();clearInterval(weatherTimer);weatherTimer=setInterval(showForecast,600000);}
+ }
+ function showForecast(){
+   const box=$('forecast');if(!box.children.length)return;
+   clearTimeout(forecastHideTimer);stage.classList.add('forecast-visible');box.classList.add('show');
+   forecastHideTimer=setTimeout(()=>{box.classList.remove('show');stage.classList.remove('forecast-visible')},20000);
+ }
  $('getWeather').onclick=getWeather;
  // Refresh weather every 30 minutes after the first successful/manual request.
  setInterval(()=>{if(document.visibilityState==='visible')getWeather()},1800000);
