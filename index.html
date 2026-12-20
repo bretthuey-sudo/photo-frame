@@ -96,6 +96,8 @@ button.danger{background:#633b3b;color:#fff}
   </div>
   <div class="section">
     <h3>Weather</h3>
+    <div class="row"><label for="forecastEvery">Show forecast every (min)</label><input id="forecastEvery" type="number" min="1" max="1440" value="10"></div>
+    <div class="row"><label for="forecastDuration">Forecast display (sec)</label><input id="forecastDuration" type="number" min="1" max="3600" value="20"></div>
     <div class="row"><label>Use current location</label><button class="secondary" id="getWeather">Update</button></div>
     <div style="font-size:12px;opacity:.65;line-height:1.45">Allow location access when Safari asks. Weather is provided by Open-Meteo. An internet connection is needed for updates.</div>
   </div>
@@ -117,7 +119,14 @@ button.danger{background:#633b3b;color:#fff}
  const $=id=>document.getElementById(id);
  const stage=$('stage'), panel=$('panel'), photo=$('photo'), backdrop=$('backdrop'), input=$('photoInput');
  let files=[], urls=[], index=-1, intervalId=null, paused=false, timers=[], weatherTimer=null, forecastHideTimer=null, lastTap=0;
- const settings={interval:12,transition:'fade',order:'sequential',clock24:false};
+ const settings={interval:12,transition:'fade',order:'sequential',clock24:false,forecastEvery:10,forecastDuration:20};
+ function bounded(v,min,max,fallback){return v==null||v===''||!Number.isFinite(Number(v))?fallback:Math.max(min,Math.min(max,Math.round(Number(v))))}
+ try{const saved=JSON.parse(localStorage.getItem('photoFrameForecastTiming')||'{}');settings.forecastEvery=bounded(saved.forecastEvery,1,1440,10);settings.forecastDuration=bounded(saved.forecastDuration,1,Math.min(3600,settings.forecastEvery*60-1),20)}catch(e){}
+ function syncForecastInputs(){$('forecastEvery').value=settings.forecastEvery;$('forecastDuration').max=Math.min(3600,settings.forecastEvery*60-1);$('forecastDuration').value=settings.forecastDuration}
+ syncForecastInputs();
+ function refreshForecastTiming(){settings.forecastEvery=bounded($('forecastEvery').value,1,1440,10);settings.forecastDuration=bounded($('forecastDuration').value,1,Math.min(3600,settings.forecastEvery*60-1),20);syncForecastInputs();try{localStorage.setItem('photoFrameForecastTiming',JSON.stringify({forecastEvery:settings.forecastEvery,forecastDuration:settings.forecastDuration}))}catch(e){}if($('forecast').children.length){showForecast();scheduleForecast()}}
+ $('forecastEvery').onchange=refreshForecastTiming;$('forecastDuration').onchange=refreshForecastTiming;
+ function scheduleForecast(){clearInterval(weatherTimer);weatherTimer=setInterval(()=>{if(document.visibilityState==='visible')showForecast()},settings.forecastEvery*60000)}
  function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
  function openPanel(){panel.classList.add('open');stage.classList.add('controls')}
  function closePanel(){panel.classList.remove('open');stage.classList.remove('controls')}
@@ -173,9 +182,7 @@ button.danger{background:#633b3b;color:#fff}
      temps.append(high,low);item.append(name,symbol,temps);box.append(item);
    }
    if(count){
-     showForecast();
-     clearInterval(weatherTimer);
-     weatherTimer=setInterval(()=>{if(document.visibilityState==='visible')showForecast()},600000);
+     if(weatherTimer===null){showForecast();scheduleForecast()}
    }
  }
  function showForecast(){
@@ -184,9 +191,9 @@ button.danger{background:#633b3b;color:#fff}
    clearTimeout(forecastHideTimer);
    stage.classList.add('forecast-visible');
    box.classList.add('show');
-   forecastHideTimer=setTimeout(()=>{box.classList.remove('show');stage.classList.remove('forecast-visible')},20000);
+   forecastHideTimer=setTimeout(()=>{box.classList.remove('show');stage.classList.remove('forecast-visible')},settings.forecastDuration*1000);
  }
- $('getWeather').onclick=getWeather;
+ $('getWeather').onclick=()=>{getWeather();showForecast()};
  // Refresh weather every 30 minutes after the first successful/manual request.
  setInterval(()=>{if(document.visibilityState==='visible')getWeather()},1800000);
  function renderTimers(){
