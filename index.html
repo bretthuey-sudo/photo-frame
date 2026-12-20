@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#10151b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Photo Frame">
 <title>Photo Frame</title>
 <style>
 :root { color-scheme: dark; --panel:rgba(12,18,25,.42); --white:#fff; }
@@ -22,7 +25,15 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b0f;fon
 #weather{font-size:15px;margin-top:12px;display:flex;justify-content:flex-start;align-items:center;gap:9px}
 #wicon{font-size:24px}
 #temps{font-size:13px;opacity:.88;margin-top:3px}
-#timers{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;max-width:65%}
+#timers{position:absolute;z-index:3;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;max-width:65%;transition:bottom .35s ease}
+#forecast{position:absolute;z-index:2;left:max(18px,env(safe-area-inset-left));right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:12px 10px;border-radius:16px;background:rgba(12,18,25,.58);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);text-align:center;text-shadow:0 1px 6px #000b;opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .6s ease,transform .6s ease}
+#forecast.show{opacity:1;transform:translateY(0)}
+.forecast-day{min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px}
+.forecast-name{font-size:clamp(11px,1.8vw,14px);opacity:.9}
+.forecast-icon{font-size:clamp(20px,3.5vw,28px);line-height:1.15}
+.forecast-temps{font-size:clamp(11px,1.8vw,14px);white-space:nowrap}
+.forecast-low{opacity:.65;margin-left:4px}
+#stage.forecast-visible #timers{bottom:max(112px,calc(env(safe-area-inset-bottom) + 94px))}
 .timer-pill{background:var(--panel);backdrop-filter:blur(12px);border-radius:12px;padding:10px 14px;text-shadow:0 1px 5px #0008;font-size:17px}
 .timer-pill.done{outline:2px solid #ffcf70}
 #hint{position:absolute;bottom:18px;right:22px;font-size:12px;opacity:0;transition:opacity .3s;text-shadow:0 1px 5px black}
@@ -52,7 +63,7 @@ button.danger{background:#633b3b;color:#fff}
 .timer-item{display:flex;justify-content:space-between;align-items:center;background:#26313c;padding:8px 10px;border-radius:8px;font-size:13px}
 #toast{position:absolute;top:18px;left:50%;transform:translateX(-50%);background:#17212ddd;padding:9px 14px;border-radius:9px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.show{opacity:1}
-@media (orientation:portrait){#timers{bottom:190px;max-width:80%}}
+@media (orientation:portrait){#timers{bottom:190px;max-width:80%}#stage.forecast-visible #timers{bottom:190px}#forecast{gap:3px;padding:10px 5px;left:10px;right:10px}.forecast-temps{font-size:11px}}
 </style>
 </head>
 <body>
@@ -66,6 +77,7 @@ button.danger{background:#633b3b;color:#fff}
     <div id="weather"><span id="wicon">☀</span><span id="weatherText">Weather not set</span></div>
     <div id="temps"></div>
   </div>
+  <div id="forecast" aria-hidden="true"></div>
   <div id="timers"></div><div id="hint">Tap anywhere for controls</div><div id="toast"></div>
 </div>
 <aside id="panel">
@@ -129,7 +141,7 @@ button.danger{background:#633b3b;color:#fff}
    navigator.geolocation.getCurrentPosition(async pos=>{
      try{
        const {latitude,longitude}=pos.coords;
-       const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto`);
+       const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&timezone=auto&forecast_days=5`);
        if(!r.ok)throw Error('Weather request failed');const data=await r.json();
        const code=data.current.weather_code;const [label,icon]=weatherCode(code);
        $('wicon').textContent=icon;$('weatherText').textContent=`${Math.round(data.current.temperature_2m)}° · ${label}`;
