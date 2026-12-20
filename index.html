@@ -26,8 +26,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b0f;fon
 #wicon{font-size:24px}
 #temps{font-size:13px;opacity:.88;margin-top:3px}
 #timers{position:absolute;z-index:3;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;max-width:65%;transition:bottom .35s ease}
-#forecast{position:absolute;z-index:2;left:max(18px,env(safe-area-inset-left));right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:12px 10px;border-radius:16px;background:rgba(12,18,25,.58);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);text-align:center;text-shadow:0 1px 6px #000b;opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .6s ease,transform .6s ease}
-#forecast.show{opacity:1;transform:translateY(0)}
+#forecast{position:absolute;z-index:4;left:max(18px,env(safe-area-inset-left));right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:12px 10px;border-radius:16px;background:rgba(12,18,25,.58);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);text-align:center;text-shadow:0 1px 6px #000b;opacity:0;visibility:hidden;transform:translateY(12px);pointer-events:none;transition:opacity .6s ease,transform .6s ease,visibility .6s}
+#forecast.show{opacity:1;visibility:visible;transform:translateY(0)}
 .forecast-day{min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px}
 .forecast-name{font-size:clamp(11px,1.8vw,14px);opacity:.9}
 .forecast-icon{font-size:clamp(20px,3.5vw,28px);line-height:1.15}
@@ -121,7 +121,7 @@ button.danger{background:#633b3b;color:#fff}
  function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
  function openPanel(){panel.classList.add('open');stage.classList.add('controls')}
  function closePanel(){panel.classList.remove('open');stage.classList.remove('controls')}
- function updateClock(){const d=new Date();$('time').textContent=d.toLocaleTimeString([], {hour:settings.clock24?'2-digit':'numeric',minute:'2-digit',hour12:!settings.clock24});$('date').textContent=d.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'});}
+ function updateClock(){const d=new Date();let display;if(settings.clock24){display=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}else{const h=d.getHours()%12||12;display=h+':'+String(d.getMinutes()).padStart(2,'0')+' '+(d.getHours()>=12?'PM':'AM')} $('time').textContent=display;$('date').textContent=d.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'});}
  setInterval(updateClock,1000);updateClock();
  function selectFiles(list){files=Array.from(list).filter(f=>f.type.startsWith('image/'));urls.forEach(URL.revokeObjectURL);urls=files.map(URL.createObjectURL);index=-1;$('photoCount').textContent=files.length?`${files.length} photos selected`:'No photos selected';$('empty').hidden=files.length>0;$('info').hidden=files.length===0;if(files.length){nextPhoto();startSlideshow();closePanel();}}
  function nextPhoto(){if(!files.length)return;let next;if(settings.order==='random'&&files.length>1){do{next=Math.floor(Math.random()*files.length)}while(next===index)}else next=(index+1)%files.length;index=next;photo.classList.remove('show','ken');photo.onload=()=>{backdrop.style.backgroundImage=`url('${urls[index]}')`;backdrop.style.opacity='1';photo.classList.add('show');if(settings.transition==='ken')photo.classList.add('ken')};photo.src=urls[index];}
@@ -152,11 +152,18 @@ button.danger{background:#633b3b;color:#fff}
  }
  function weatherCode(c){if(c===0)return['Clear','☀'];if(c<=2)return['Partly cloudy','⛅'];if(c===3)return['Cloudy','☁'];if(c<=48)return['Fog','🌫'];if(c<=67)return['Rain','🌧'];if(c<=77)return['Snow','❄'];if(c<=82)return['Showers','🌦'];if(c<=86)return['Snow showers','🌨'];return['Storm','⛈'];}
  function renderForecast(daily){
-   const box=$('forecast');box.innerHTML='';
-   const count=Math.min(5,daily.time.length);
+   const box=$('forecast');
+   box.innerHTML='';
+   if(!daily || !Array.isArray(daily.time) || !Array.isArray(daily.temperature_2m_max) || !Array.isArray(daily.temperature_2m_min) || !daily.time.length){
+     toast('Forecast data was not returned');
+     return;
+   }
+   const count=Math.min(5,daily.time.length,daily.temperature_2m_max.length,daily.temperature_2m_min.length);
    for(let i=0;i<count;i++){
-     const day=new Date(daily.time[i]+'T12:00:00').toLocaleDateString([], {weekday:'short'});
-     const [label,icon]=weatherCode(daily.weather_code[i]);
+     const date=new Date(daily.time[i]+'T12:00:00');
+     const day=date.toLocaleDateString('en-US',{weekday:'short'});
+     const code=Array.isArray(daily.weather_code)?daily.weather_code[i]:null;
+     const [label,icon]=code===null?['Forecast','☁']:weatherCode(Number(code));
      const item=document.createElement('div');item.className='forecast-day';
      const name=document.createElement('div');name.className='forecast-name';name.textContent=i===0?'Today':day;
      const symbol=document.createElement('div');symbol.className='forecast-icon';symbol.textContent=icon;symbol.title=label;
@@ -165,11 +172,18 @@ button.danger{background:#633b3b;color:#fff}
      const low=document.createElement('span');low.className='forecast-low';low.textContent=Math.round(daily.temperature_2m_min[i])+'°';
      temps.append(high,low);item.append(name,symbol,temps);box.append(item);
    }
-   if(count){showForecast();clearInterval(weatherTimer);weatherTimer=setInterval(showForecast,600000);}
+   if(count){
+     showForecast();
+     clearInterval(weatherTimer);
+     weatherTimer=setInterval(()=>{if(document.visibilityState==='visible')showForecast()},600000);
+   }
  }
  function showForecast(){
-   const box=$('forecast');if(!box.children.length)return;
-   clearTimeout(forecastHideTimer);stage.classList.add('forecast-visible');box.classList.add('show');
+   const box=$('forecast');
+   if(!box.children.length)return;
+   clearTimeout(forecastHideTimer);
+   stage.classList.add('forecast-visible');
+   box.classList.add('show');
    forecastHideTimer=setTimeout(()=>{box.classList.remove('show');stage.classList.remove('forecast-visible')},20000);
  }
  $('getWeather').onclick=getWeather;
