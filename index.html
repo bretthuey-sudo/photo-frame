@@ -28,6 +28,9 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b0f;fon
 #timers{position:absolute;z-index:3;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;max-width:65%;transition:bottom .35s ease}
 #forecast{position:absolute;z-index:4;left:max(18px,env(safe-area-inset-left));right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:12px 10px;border-radius:16px;background:rgba(12,18,25,.58);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);text-align:center;text-shadow:0 1px 6px #000b;opacity:0;visibility:hidden;transform:translateY(12px);pointer-events:none;transition:opacity .6s ease,transform .6s ease,visibility .6s}
 #forecast.show{opacity:1;visibility:visible;transform:translateY(0)}
+#forecast.hourly{grid-template-columns:repeat(5,minmax(0,1fr))}
+#forecast.daily{grid-template-columns:repeat(5,minmax(0,1fr))}
+.forecast-label{grid-column:1/-1;font-size:12px;letter-spacing:.8px;text-transform:uppercase;opacity:.75;margin-bottom:2px}
 .forecast-day{min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px}
 .forecast-name{font-size:clamp(11px,1.8vw,14px);opacity:.9}
 .forecast-icon{font-size:clamp(20px,3.5vw,28px);line-height:1.15}
@@ -97,7 +100,7 @@ button.danger{background:#633b3b;color:#fff}
   <div class="section">
     <h3>Weather</h3>
     <div class="row"><label for="forecastEvery">Show forecast every (min)</label><input id="forecastEvery" type="number" min="1" max="1440" value="10"></div>
-    <div class="row"><label for="forecastDuration">Forecast display (sec)</label><input id="forecastDuration" type="number" min="1" max="3600" value="20"></div>
+    <div class="row"><label for="forecastDuration">Each forecast display (min)</label><input id="forecastDuration" type="number" min="1" max="60" step="1" value="1"></div>
     <div class="row"><label>Use current location</label><button class="secondary" id="getWeather">Update</button></div>
     <div style="font-size:12px;opacity:.65;line-height:1.45">Allow location access when Safari asks. Weather is provided by Open-Meteo. An internet connection is needed for updates.</div>
   </div>
@@ -118,15 +121,18 @@ button.danger{background:#633b3b;color:#fff}
 (() => {
  const $=id=>document.getElementById(id);
  const stage=$('stage'), panel=$('panel'), photo=$('photo'), backdrop=$('backdrop'), input=$('photoInput');
- let files=[], urls=[], index=-1, intervalId=null, paused=false, timers=[], weatherTimer=null, forecastHideTimer=null, lastTap=0;
- const settings={interval:12,transition:'fade',order:'sequential',clock24:false,forecastEvery:10,forecastDuration:20};
+ let files=[], urls=[], index=-1, intervalId=null, paused=false, timers=[], weatherTimer=null, forecastHideTimer=null, forecastCycleTimer=null, forecastData=null, lastTap=0;
+ const settings={interval:12,transition:'fade',order:'sequential',clock24:false,forecastEvery:10,forecastDuration:1};
  function bounded(v,min,max,fallback){return v==null||v===''||!Number.isFinite(Number(v))?fallback:Math.max(min,Math.min(max,Math.round(Number(v))))}
- try{const saved=JSON.parse(localStorage.getItem('photoFrameForecastTiming')||'{}');settings.forecastEvery=bounded(saved.forecastEvery,1,1440,10);settings.forecastDuration=bounded(saved.forecastDuration,1,Math.min(3600,settings.forecastEvery*60-1),20)}catch(e){}
- function syncForecastInputs(){$('forecastEvery').value=settings.forecastEvery;$('forecastDuration').max=Math.min(3600,settings.forecastEvery*60-1);$('forecastDuration').value=settings.forecastDuration}
+ try{const saved=JSON.parse(localStorage.getItem('photoFrameForecastTiming')||'{}');settings.forecastEvery=bounded(saved.forecastEvery,1,1440,10);settings.forecastDuration=bounded(saved.forecastDuration,1,60,1)}catch(e){}
+ function syncForecastInputs(){$('forecastEvery').value=settings.forecastEvery;$('forecastDuration').max=60;$('forecastDuration').value=settings.forecastDuration}
  syncForecastInputs();
- function refreshForecastTiming(){settings.forecastEvery=bounded($('forecastEvery').value,1,1440,10);settings.forecastDuration=bounded($('forecastDuration').value,1,Math.min(3600,settings.forecastEvery*60-1),20);syncForecastInputs();try{localStorage.setItem('photoFrameForecastTiming',JSON.stringify({forecastEvery:settings.forecastEvery,forecastDuration:settings.forecastDuration}))}catch(e){}if($('forecast').children.length){showForecast();scheduleForecast()}}
+ function refreshForecastTiming(){settings.forecastEvery=bounded($('forecastEvery').value,1,1440,10);settings.forecastDuration=bounded($('forecastDuration').value,1,60,1);syncForecastInputs();try{localStorage.setItem('photoFrameForecastTiming',JSON.stringify({forecastEvery:settings.forecastEvery,forecastDuration:settings.forecastDuration}))}catch(e){}if(forecastData){scheduleForecast(true)}}
  $('forecastEvery').onchange=refreshForecastTiming;$('forecastDuration').onchange=refreshForecastTiming;
- function scheduleForecast(){clearInterval(weatherTimer);weatherTimer=setInterval(()=>{if(document.visibilityState==='visible')showForecast()},settings.forecastEvery*60000)}
+ function scheduleForecast(restart=false){clearTimeout(forecastCycleTimer);clearTimeout(forecastHideTimer);if(restart){hideForecast();}forecastCycleTimer=setTimeout(()=>{if(document.visibilityState==='visible')runForecastSequence();scheduleForecast()},settings.forecastEvery*60000)}
+ function hideForecast(){clearTimeout(forecastHideTimer);$('forecast').classList.remove('show');stage.classList.remove('forecast-visible')}
+ function showForecast(){if(!forecastData)return;runForecastSequence()}
+ function runForecastSequence(){if(!forecastData)return;clearTimeout(forecastHideTimer);renderHourlyForecast(forecastData.hourly);forecastHideTimer=setTimeout(()=>{renderForecast(forecastData.daily);$('forecast').classList.add('show');stage.classList.add('forecast-visible');forecastHideTimer=setTimeout(hideForecast,settings.forecastDuration*60000)},settings.forecastDuration*60000);$('forecast').classList.add('show');stage.classList.add('forecast-visible')}
  function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
  function openPanel(){panel.classList.add('open');stage.classList.add('controls')}
  function closePanel(){panel.classList.remove('open');stage.classList.remove('controls')}
@@ -150,19 +156,19 @@ button.danger{background:#633b3b;color:#fff}
    navigator.geolocation.getCurrentPosition(async pos=>{
      try{
        const {latitude,longitude}=pos.coords;
-       const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&timezone=auto&forecast_days=5`);
+       const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&timezone=auto&forecast_days=5`);
        if(!r.ok)throw Error('Weather request failed');const data=await r.json();
        const code=data.current.weather_code;const [label,icon]=weatherCode(code);
        $('wicon').textContent=icon;$('weatherText').textContent=`${Math.round(data.current.temperature_2m)}° · ${label}`;
        $('temps').textContent=`H ${Math.round(data.daily.temperature_2m_max[0])}°  ·  L ${Math.round(data.daily.temperature_2m_min[0])}°`;
-       renderForecast(data.daily);
+       forecastData={hourly:data.hourly,daily:data.daily};renderForecast(data.daily);if(forecastCycleTimer===null){runForecastSequence();scheduleForecast();}
      }catch(e){$('weatherText').textContent='Weather unavailable';toast('Could not retrieve weather')}
    },err=>{$('weatherText').textContent='Location permission needed';toast('Allow location access to show local weather')},{enableHighAccuracy:false,timeout:12000,maximumAge:900000});
  }
  function weatherCode(c){if(c===0)return['Clear','☀'];if(c<=2)return['Partly cloudy','⛅'];if(c===3)return['Cloudy','☁'];if(c<=48)return['Fog','🌫'];if(c<=67)return['Rain','🌧'];if(c<=77)return['Snow','❄'];if(c<=82)return['Showers','🌦'];if(c<=86)return['Snow showers','🌨'];return['Storm','⛈'];}
  function renderForecast(daily){
    const box=$('forecast');
-   box.innerHTML='';
+   box.innerHTML='';box.className='';box.classList.add('daily');
    if(!daily || !Array.isArray(daily.time) || !Array.isArray(daily.temperature_2m_max) || !Array.isArray(daily.temperature_2m_min) || !daily.time.length){
      toast('Forecast data was not returned');
      return;
@@ -181,19 +187,15 @@ button.danger{background:#633b3b;color:#fff}
      const low=document.createElement('span');low.className='forecast-low';low.textContent=Math.round(daily.temperature_2m_min[i])+'°';
      temps.append(high,low);item.append(name,symbol,temps);box.append(item);
    }
-   if(count){
-     if(weatherTimer===null){showForecast();scheduleForecast()}
-   }
  }
- function showForecast(){
-   const box=$('forecast');
-   if(!box.children.length)return;
-   clearTimeout(forecastHideTimer);
-   stage.classList.add('forecast-visible');
-   box.classList.add('show');
-   forecastHideTimer=setTimeout(()=>{box.classList.remove('show');stage.classList.remove('forecast-visible')},settings.forecastDuration*1000);
+ function renderHourlyForecast(hourly){
+   const box=$('forecast');box.innerHTML='';box.className='';box.classList.add('hourly');
+   const title=document.createElement('div');title.className='forecast-label';title.textContent='Next 5 hours';box.append(title);
+   if(!hourly||!Array.isArray(hourly.time)||!Array.isArray(hourly.temperature_2m))return;
+   const now=Date.now();let start=hourly.time.findIndex(t=>new Date(t).getTime()>=now);if(start<0)start=0;
+   for(let i=start;i<Math.min(start+5,hourly.time.length);i++){const date=new Date(hourly.time[i]);const item=document.createElement('div');item.className='forecast-day';const name=document.createElement('div');name.className='forecast-name';name.textContent=date.toLocaleTimeString('en-US',{hour:'numeric'});const code=hourly.weather_code?.[i]??0;const [label,icon]=weatherCode(Number(code));const symbol=document.createElement('div');symbol.className='forecast-icon';symbol.textContent=icon;symbol.title=label;const temps=document.createElement('div');temps.className='forecast-temps';temps.textContent=Math.round(hourly.temperature_2m[i])+'°';item.append(name,symbol,temps);box.append(item)}
  }
- $('getWeather').onclick=()=>{getWeather();showForecast()};
+ $('getWeather').onclick=()=>{getWeather()};
  // Refresh weather every 30 minutes after the first successful/manual request.
  setInterval(()=>{if(document.visibilityState==='visible')getWeather()},1800000);
  function renderTimers(){
