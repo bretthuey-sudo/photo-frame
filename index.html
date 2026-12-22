@@ -99,8 +99,9 @@ button.danger{background:#633b3b;color:#fff}
   </div>
   <div class="section">
     <h3>Weather</h3>
-    <div class="row"><label for="forecastEvery">Show forecast every (min)</label><input id="forecastEvery" type="number" min="1" max="1440" value="10"></div>
-    <div class="row"><label for="forecastDuration">Each forecast display (min)</label><input id="forecastDuration" type="number" min="1" max="60" step="1" value="1"></div>
+    <div class="row"><label for="forecastDuration">Show each forecast for (seconds)</label><input id="forecastDuration" type="number" min="1" max="3600" step="1" value="20"></div>
+    <div class="row"><label for="forecastEvery">Wait before repeating (minutes)</label><input id="forecastEvery" type="number" min="1" max="1440" step="1" value="10"></div>
+    <div style="font-size:12px;opacity:.65;line-height:1.45">Sequence: 5-hour forecast → 5-day forecast → hidden. Each forecast stays on screen for the selected number of seconds. The app then waits the selected number of minutes before repeating.</div>
     <div class="row"><label>Use current location</label><button class="secondary" id="getWeather">Update</button></div>
     <div style="font-size:12px;opacity:.65;line-height:1.45">Allow location access when Safari asks. Weather is provided by Open-Meteo. An internet connection is needed for updates.</div>
   </div>
@@ -121,18 +122,29 @@ button.danger{background:#633b3b;color:#fff}
 (() => {
  const $=id=>document.getElementById(id);
  const stage=$('stage'), panel=$('panel'), photo=$('photo'), backdrop=$('backdrop'), input=$('photoInput');
- let files=[], urls=[], index=-1, intervalId=null, paused=false, timers=[], weatherTimer=null, forecastHideTimer=null, forecastCycleTimer=null, forecastData=null, lastTap=0;
- const settings={interval:12,transition:'fade',order:'sequential',clock24:false,forecastEvery:10,forecastDuration:1};
+ let files=[], urls=[], index=-1, intervalId=null, paused=false, timers=[], weatherTimer=null, forecastStepTimer=null, forecastCycleTimer=null, forecastData=null, lastTap=0;
+ const settings={interval:12,transition:'fade',order:'sequential',clock24:false,forecastEvery:10,forecastDuration:20};
  function bounded(v,min,max,fallback){return v==null||v===''||!Number.isFinite(Number(v))?fallback:Math.max(min,Math.min(max,Math.round(Number(v))))}
- try{const saved=JSON.parse(localStorage.getItem('photoFrameForecastTiming')||'{}');settings.forecastEvery=bounded(saved.forecastEvery,1,1440,10);settings.forecastDuration=bounded(saved.forecastDuration,1,60,1)}catch(e){}
- function syncForecastInputs(){$('forecastEvery').value=settings.forecastEvery;$('forecastDuration').max=60;$('forecastDuration').value=settings.forecastDuration}
+ try{const saved=JSON.parse(localStorage.getItem('photoFrameForecastTiming')||'{}');settings.forecastEvery=bounded(saved.forecastEvery,1,1440,10);settings.forecastDuration=bounded(saved.forecastDuration,1,3600,20);if(saved.version!==2&&saved.forecastDuration!=null){settings.forecastDuration=bounded(Number(saved.forecastDuration)*60,1,3600,60)}}catch(e){}
+ function syncForecastInputs(){$('forecastEvery').value=settings.forecastEvery;$('forecastDuration').max=3600;$('forecastDuration').value=settings.forecastDuration}
  syncForecastInputs();
- function refreshForecastTiming(){settings.forecastEvery=bounded($('forecastEvery').value,1,1440,10);settings.forecastDuration=bounded($('forecastDuration').value,1,60,1);syncForecastInputs();try{localStorage.setItem('photoFrameForecastTiming',JSON.stringify({forecastEvery:settings.forecastEvery,forecastDuration:settings.forecastDuration}))}catch(e){}if(forecastData){scheduleForecast(true)}}
+ function refreshForecastTiming(){settings.forecastEvery=bounded($('forecastEvery').value,1,1440,10);settings.forecastDuration=bounded($('forecastDuration').value,1,3600,20);syncForecastInputs();try{localStorage.setItem('photoFrameForecastTiming',JSON.stringify({version:2,forecastEvery:settings.forecastEvery,forecastDuration:settings.forecastDuration}))}catch(e){}if(forecastData){clearTimeout(forecastStepTimer);clearTimeout(forecastCycleTimer);hideForecast();runForecastSequence()}}
  $('forecastEvery').onchange=refreshForecastTiming;$('forecastDuration').onchange=refreshForecastTiming;
- function scheduleForecast(restart=false){clearTimeout(forecastCycleTimer);clearTimeout(forecastHideTimer);if(restart){hideForecast();}forecastCycleTimer=setTimeout(()=>{if(document.visibilityState==='visible')runForecastSequence();scheduleForecast()},settings.forecastEvery*60000)}
- function hideForecast(){clearTimeout(forecastHideTimer);$('forecast').classList.remove('show');stage.classList.remove('forecast-visible')}
- function showForecast(){if(!forecastData)return;runForecastSequence()}
- function runForecastSequence(){if(!forecastData)return;clearTimeout(forecastHideTimer);renderHourlyForecast(forecastData.hourly);forecastHideTimer=setTimeout(()=>{renderForecast(forecastData.daily);$('forecast').classList.add('show');stage.classList.add('forecast-visible');forecastHideTimer=setTimeout(hideForecast,settings.forecastDuration*60000)},settings.forecastDuration*60000);$('forecast').classList.add('show');stage.classList.add('forecast-visible')}
+ function hideForecast(){ $('forecast').classList.remove('show');stage.classList.remove('forecast-visible')}
+ function runForecastSequence(){
+   if(!forecastData)return;
+   clearTimeout(forecastStepTimer);clearTimeout(forecastCycleTimer);
+   renderHourlyForecast(forecastData.hourly);$('forecast').classList.add('show');stage.classList.add('forecast-visible');
+   forecastStepTimer=setTimeout(()=>{
+     forecastStepTimer=null;
+     renderForecast(forecastData.daily);$('forecast').classList.add('show');stage.classList.add('forecast-visible');
+     forecastStepTimer=setTimeout(()=>{
+       forecastStepTimer=null;
+       hideForecast();
+       forecastCycleTimer=setTimeout(()=>{forecastCycleTimer=null;if(document.visibilityState==='visible')runForecastSequence();},settings.forecastEvery*60000);
+     },settings.forecastDuration*1000);
+   },settings.forecastDuration*1000);
+ }
  function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
  function openPanel(){panel.classList.add('open');stage.classList.add('controls')}
  function closePanel(){panel.classList.remove('open');stage.classList.remove('controls')}
@@ -161,7 +173,7 @@ button.danger{background:#633b3b;color:#fff}
        const code=data.current.weather_code;const [label,icon]=weatherCode(code);
        $('wicon').textContent=icon;$('weatherText').textContent=`${Math.round(data.current.temperature_2m)}° · ${label}`;
        $('temps').textContent=`H ${Math.round(data.daily.temperature_2m_max[0])}°  ·  L ${Math.round(data.daily.temperature_2m_min[0])}°`;
-       forecastData={hourly:data.hourly,daily:data.daily};renderForecast(data.daily);if(forecastCycleTimer===null){runForecastSequence();scheduleForecast();}
+       forecastData={hourly:data.hourly,daily:data.daily};if(!forecastStepTimer&&!forecastCycleTimer)runForecastSequence();
      }catch(e){$('weatherText').textContent='Weather unavailable';toast('Could not retrieve weather')}
    },err=>{$('weatherText').textContent='Location permission needed';toast('Allow location access to show local weather')},{enableHighAccuracy:false,timeout:12000,maximumAge:900000});
  }
@@ -213,7 +225,7 @@ button.danger{background:#633b3b;color:#fff}
  setInterval(renderTimers,250);getWeather();
  // Keep screen awake while the slideshow is visible, where supported.
  let wakeLock=null;async function requestWake(){try{if('wakeLock'in navigator)wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){requestWake();if(files.length)startSlideshow()}else{clearInterval(intervalId)}});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){requestWake();if(files.length)startSlideshow();if(forecastData&&!forecastStepTimer&&!forecastCycleTimer)runForecastSequence()}else{clearInterval(intervalId)}});
  requestWake();
 })();
 </script>
