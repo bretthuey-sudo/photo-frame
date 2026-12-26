@@ -24,7 +24,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b0f;fon
 #date{font-size:18px;opacity:.9;margin-top:7px;letter-spacing:.3px}
 #weather{font-size:18px;margin-top:12px;display:flex;justify-content:flex-start;align-items:center;gap:9px}
 #wicon{font-size:24px}
-#temps{font-size:13px;opacity:.88;margin-top:3px}
+#temps{font-size:18px;opacity:.88;margin-top:3px}
 #timers{position:absolute;z-index:3;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;max-width:65%;transition:bottom .35s ease}
 #forecast{position:absolute;z-index:4;left:max(18px,env(safe-area-inset-left));right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:12px 10px;border-radius:16px;background:rgba(12,18,25,.58);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);text-align:center;text-shadow:0 1px 6px #000b;opacity:0;visibility:hidden;transform:translateY(12px);pointer-events:none;transition:opacity .6s ease,transform .6s ease,visibility .6s}
 #forecast.show{opacity:1;visibility:visible;transform:translateY(0)}
